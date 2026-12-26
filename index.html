@@ -1,0 +1,175 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rep Crew</title>
+<meta name="claude:search" content="Rep Crew is a mobile fitness habit demo for beginners. You pick a short workout, tap through reps, and move a shared crew trail forward. Dark theme with lime accent; friends are sample data.">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:#050706;color:#F4F7F2;font:15px/1.5 Manrope,system-ui,sans-serif;display:flex;justify-content:center;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#app{width:100%;max-width:400px;height:100%;overflow:auto;padding:24px 18px 110px;background:radial-gradient(circle at 50% -5%,#101A10,#050706 55%)}
+h1{font-size:30px;line-height:1.15;font-weight:800;margin-bottom:8px}
+p{color:#A4AEA5}
+.card{background:linear-gradient(#151F16,#0E1410);border:1px solid #ffffff17;border-radius:18px;padding:16px;margin-top:14px}
+.big{font-size:52px;font-weight:800;line-height:1}
+button{font:600 15px Manrope,system-ui,sans-serif;cursor:pointer;color:#F4F7F2;background:#ffffff0a;border:1px solid #ffffff26;border-radius:14px;padding:13px;width:100%;margin-top:10px}
+.main{background:#B7FF00;color:#101800;border:0;font-weight:800}
+.pill{width:auto;margin:0;padding:6px 14px;border-radius:99px;background:#B7FF00;color:#101800;border:0}
+.pill:disabled{opacity:.45}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px}
+.bar{height:10px;background:#ffffff14;border-radius:9px;margin-top:12px;overflow:hidden}
+.bar i{display:block;height:100%;background:#B7FF00}
+nav{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));width:min(92%,360px);display:flex;gap:6px;padding:6px;border-radius:24px;background:#151F16cc;backdrop-filter:blur(12px);border:1px solid #ffffff17}
+nav button{margin:0;border:0;background:none}
+nav .on{color:#B7FF00}
+.ai-input{
+  width:100%;
+  margin-top:8px;
+  margin-bottom:12px;
+  padding:12px;
+  border-radius:12px;
+  border:1px solid #ffffff26;
+  background:#050706;
+  color:#F4F7F2;
+  font:inherit;
+}
+.ai-result{
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  color:#F4F7F2;
+  font-size:14px;
+  margin-top:12px;
+}
+</style></head><body><main id="app"></main><nav id="nav"></nav>
+<script>
+const KEY='repcrew1',GOAL=600;
+const PLANS={tired:['2 minutes',[['Wall push-ups',5],['Sit to stand from a chair',5]]],okay:['5 minutes',[['Wall push-ups',8],['Chair squats',8],['March in place',20]]],good:['10 minutes',[['Incline push-ups',10],['Squats',12],['Glute bridges',12],['March in place',40]]]};
+let S={name:'',day:0,days:[],mine:0,cheered:{}},tab='today',run=null,note='';
+
+let aiPlan='';
+let aiError='';
+let aiLoading=false;
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const crew=()=>[['Asha (sample)',140+S.day*12],['Kabir (sample)',95+S.day*8],['Meera (sample)',60+S.day*10]];
+const total=()=>S.mine+crew().reduce((a,c)=>a+c[1],0);
+const trail=()=>{const t=total(),pc=Math.min(100,t/GOAL*100);return `<div class="card"><b>Crew trail</b><div class="bar"><i style="width:${pc}%"></i></div><p>${t} of ${GOAL} reps. ${t>=GOAL?'Your crew reached the summit!':(GOAL-t)+' to the summit.'}</p></div>`};
+function view(){
+ $('nav').style.display=S.name&&!run?'flex':'none';
+ if(!S.name)return `<h1>Every rep moves you forward</h1><p>Small workouts, done with friends. A missed day never sends you back.</p><div class="card"><label for="n">What should your crew call you?</label><input id="n" maxlength="20" style="width:100%;margin-top:8px;padding:12px;border-radius:12px;border:1px solid #ffffff26;background:#050706;color:#F4F7F2;font:inherit"></div><button class="main" data-a="join">Join the crew</button>`;
+ if(run){if(run.i>=run.ex.length)return `<h1>You moved the crew forward</h1><div class="card"><div class="big">+${run.done}</div><p>reps added to the trail</p></div>${trail()}<button class="main" data-a="home">Done</button>`;
+  const [n,r]=run.ex[run.i];return `<p>Move ${run.i+1} of ${run.ex.length}</p><h1>${n}</h1><div class="card" style="text-align:center"><div class="big">${run.c}/${r}</div><p>Go at your own pace. Stop if anything hurts.</p></div><button class="main" data-a="rep" style="padding:44px">Tap for each rep</button><button data-a="skip">Skip this move</button><button data-a="stop">Finish here</button>`}
+ if(tab=='crew')return `<h1>Your crew</h1>${trail()}<div class="card">${crew().map((c,i)=>`<div class="row"><span>${c[0]}<br><p>${c[1]} reps</p></span><button class="pill" data-a="cheer" data-v="${i}" ${S.cheered[i]===S.day?'disabled':''}>${S.cheered[i]===S.day?'Cheered':'Cheer'}</button></div>`).join('')}<div class="row"><span>${esc(S.name)}<br><p>${S.mine} reps</p></span></div></div><button class="main" data-a="invite">Copy invite message</button><p role="status">${note}</p>`;
+ if(tab=='me'){const w=S.days.filter(d=>d>S.day-7).length;return `<h1>Your progress</h1><div class="card"><div class="big">${w}</div><p>active days in the last 7</p></div><div class="card"><div class="big">${S.mine}</div><p>reps you have added, and they stay yours</p></div><button data-a="next">Demo: jump to next day</button><button data-a="reset">Reset demo</button>`}
+ const last=S.days[S.days.length-1],gap=last===undefined?0:S.day-last;
+ const head=last===S.day?['You showed up today','Rest is fine now. An extra round is optional.']:gap>1?['Good to see you, '+esc(S.name),'Your reps are all still here. Start as small as you like.']:['One small step today','How much energy do you have?'];
+ return `<h1>${head[0]}</h1><p>${head[1]}</p>${Object.entries(PLANS).map(([k,v])=>`<button class="${k=='tired'?'main':''}" data-a="start" data-v="${k}">I’m ${k}: ${v[0]}</button>`).join('')}
+
+<div class="card">
+  <h2>✨ AI Workout Planner</h2>
+  <p>Get a workout made around your energy, time and goals.</p>
+
+  <form id="aiForm">
+    <label>Fitness level</label>
+    <select class="ai-input" id="aiLevel">
+      <option>Beginner</option>
+      <option>Intermediate</option>
+      <option>Advanced</option>
+    </select>
+
+    <label>Available time</label>
+    <select class="ai-input" id="aiDuration">
+      <option value="2">2 minutes</option>
+      <option value="5" selected>5 minutes</option>
+      <option value="10">10 minutes</option>
+    </select>
+
+    <label>Your fitness goal</label>
+    <input class="ai-input" id="aiGoal"
+      value="Build a daily fitness habit"
+      maxlength="150" required>
+
+    <label>Available equipment</label>
+    <select class="ai-input" id="aiEquipment">
+      <option>No equipment</option>
+      <option>Dumbbells</option>
+      <option>Resistance bands</option>
+      <option>Yoga mat</option>
+    </select>
+
+    <button class="main" type="submit" ${aiLoading?'disabled':''}>
+      ${aiLoading?'Creating your workout...':'Generate my AI workout ✨'}
+    </button>
+  </form>
+
+  ${aiError?`<p role="alert">${esc(aiError)}</p>`:''}
+  ${aiPlan?`<div class="ai-result">${esc(aiPlan.replace(/\*\*|\*|#+ /g,''))}</div>`:''}
+</div>
+
+${trail()}`}
+// advance S.day by real calendar days; the demo button still adds extra days
+function tick(){const d=Math.floor((Date.now()-new Date().getTimezoneOffset()*6e4)/864e5);if(S.real!==undefined)S.day+=Math.max(0,d-S.real);S.real=d;save()}
+const keep={};
+function draw(){tick();document.querySelectorAll('.ai-input').forEach(e=>keep[e.id]=e.value);$('app').innerHTML=view();for(const id in keep)if($(id))$(id).value=keep[id];$('nav').innerHTML=['today','crew','me'].map(t=>`<button class="${t==tab?'on':''}" data-t="${t}">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')}
+function add(n){run.done+=n;S.mine+=n;if(n&&!S.days.includes(S.day))S.days.push(S.day);save()}
+document.onclick=e=>{const b=e.target.closest('button');if(!b||b.closest('#aiForm'))return;const {a,v,t}=b.dataset;note='';
+ if(t)tab=t;
+ if(a=='join'){const n=$('n').value.trim();if(!n)return $('n').focus();S.name=n}
+ if(a=='start')run={ex:PLANS[v][1],i:0,c:0,done:0};
+ if(a=='rep'){run.c++;add(1);if(run.c>=run.ex[run.i][1]){run.i++;run.c=0}}
+ if(a=='skip'){run.i++;run.c=0}
+ if(a=='stop')run.i=run.ex.length;
+ if(a=='home'){run=null;tab='today'}
+ if(a=='cheer')S.cheered[v]=S.day;
+ if(a=='invite'){const m='Join my Rep Crew: small workouts, no guilt. '+location.href;note=m;navigator.clipboard?.writeText(m).then(()=>{note='Copied. Paste it to a friend.';draw()},()=>{})}
+ if(a=='next')S.day++;
+ if(a=='reset'){S={name:'',day:0,days:[],mine:0,cheered:{}};tab='today'}
+ save();draw()};
+document.addEventListener('submit', async function(e) {
+  if(e.target.id !== 'aiForm') return;
+
+  e.preventDefault();
+
+  const data = {
+    level: $('aiLevel').value,
+    duration: Number($('aiDuration').value),
+    goal: $('aiGoal').value.trim(),
+    equipment: $('aiEquipment').value
+  };
+
+  if(!data.goal) return;
+
+  aiLoading = true;
+  aiError = '';
+  aiPlan = '';
+  draw();
+
+  try {
+    const response = await fetch('/api/workout-plan', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(data)
+    });
+
+    const result = await response.json();
+
+    if(!response.ok) {
+      throw new Error(result.detail || 'Unable to generate workout.');
+    }
+
+    aiPlan = result.plan;
+
+  } catch(error) {
+    aiError = 'The AI planner is unavailable right now. Try again, or pick a quick workout above.';
+    console.error(error);
+  } finally {
+    aiLoading = false;
+    draw();
+  }
+});
+
+draw();
+</script></body></html>
